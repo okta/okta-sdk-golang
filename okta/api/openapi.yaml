@@ -93983,7 +93983,7 @@ components:
           radiusKilometers:
             description: Required when `granularity` is `LAT_LONG`. Radius from the
               provided coordinates in kilometers.
-            type: integer
+            type: number
         required:
         - granularity
         type: object

@@ -67238,7 +67238,7 @@ components:
             granularity:
               $ref: '#/components/schemas/LocationGranularity'
             radiusKilometers:
-              type: integer
+              type: number
               description: Required when `granularity` is `LAT_LONG`. Radius from the provided coordinates in kilometers.
           required:
             - granularity
