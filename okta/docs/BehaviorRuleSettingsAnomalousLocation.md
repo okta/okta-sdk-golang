@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **MaxEventsUsedForEvaluation** | Pointer to **int32** |  | [optional] [default to 20]
 **MinEventsNeededForEvaluation** | Pointer to **int32** |  | [optional] [default to 0]
 **Granularity** | **string** |  | 
-**RadiusKilometers** | Pointer to **int32** | Required when &#x60;granularity&#x60; is &#x60;LAT_LONG&#x60;. Radius from the provided coordinates in kilometers. | [optional] 
+**RadiusKilometers** | Pointer to **float32** | Required when &#x60;granularity&#x60; is &#x60;LAT_LONG&#x60;. Radius from the provided coordinates in kilometers. | [optional] 
 
 ## Methods
 
@@ -100,20 +100,20 @@ SetGranularity sets Granularity field to given value.
 
 ### GetRadiusKilometers
 
-`func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometers() int32`
+`func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometers() float32`
 
 GetRadiusKilometers returns the RadiusKilometers field if non-nil, zero value otherwise.
 
 ### GetRadiusKilometersOk
 
-`func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometersOk() (*int32, bool)`
+`func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometersOk() (*float32, bool)`
 
 GetRadiusKilometersOk returns a tuple with the RadiusKilometers field if it's non-nil, zero value otherwise
 and a boolean to check if the value has been set.
 
 ### SetRadiusKilometers
 
-`func (o *BehaviorRuleSettingsAnomalousLocation) SetRadiusKilometers(v int32)`
+`func (o *BehaviorRuleSettingsAnomalousLocation) SetRadiusKilometers(v float32)`
 
 SetRadiusKilometers sets RadiusKilometers field to given value.
 

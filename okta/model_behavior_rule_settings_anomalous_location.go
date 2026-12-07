@@ -37,7 +37,7 @@ type BehaviorRuleSettingsAnomalousLocation struct {
 	MinEventsNeededForEvaluation *int32 `json:"minEventsNeededForEvaluation,omitempty"`
 	Granularity                  string `json:"granularity"`
 	// Required when `granularity` is `LAT_LONG`. Radius from the provided coordinates in kilometers.
-	RadiusKilometers     *int32 `json:"radiusKilometers,omitempty"`
+	RadiusKilometers     *float32 `json:"radiusKilometers,omitempty"`
 	AdditionalProperties map[string]interface{}
 }
 
@@ -158,9 +158,9 @@ func (o *BehaviorRuleSettingsAnomalousLocation) SetGranularity(v string) {
 }
 
 // GetRadiusKilometers returns the RadiusKilometers field value if set, zero value otherwise.
-func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometers() int32 {
+func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometers() float32 {
 	if o == nil || IsNil(o.RadiusKilometers) {
-		var ret int32
+		var ret float32
 		return ret
 	}
 	return *o.RadiusKilometers
@@ -168,7 +168,7 @@ func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometers() int32 {
 
 // GetRadiusKilometersOk returns a tuple with the RadiusKilometers field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometersOk() (*int32, bool) {
+func (o *BehaviorRuleSettingsAnomalousLocation) GetRadiusKilometersOk() (*float32, bool) {
 	if o == nil || IsNil(o.RadiusKilometers) {
 		return nil, false
 	}
@@ -184,8 +184,8 @@ func (o *BehaviorRuleSettingsAnomalousLocation) HasRadiusKilometers() bool {
 	return false
 }
 
-// SetRadiusKilometers gets a reference to the given int32 and assigns it to the RadiusKilometers field.
-func (o *BehaviorRuleSettingsAnomalousLocation) SetRadiusKilometers(v int32) {
+// SetRadiusKilometers gets a reference to the given float32 and assigns it to the RadiusKilometers field.
+func (o *BehaviorRuleSettingsAnomalousLocation) SetRadiusKilometers(v float32) {
 	o.RadiusKilometers = &v
 }
 
