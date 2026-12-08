@@ -94079,8 +94079,6 @@ components:
         url:
           description: The URL of the launch page for this app
           type: string
-      required:
-      - url
       type: object
     BotProtectionConfiguration:
       description: Bot protection configuration for the org
@@ -113544,8 +113542,6 @@ components:
               For example, if `https://redirect-*-domain.example.com/oidc/redirect` is configured as a redirect URI, then `https://redirect-1-domain.example.com/oidc/redirect` and `https://redirect-sub-domain.example.com/oidc/redirect` match, but `https://redirect-1.sub-domain.example.com/oidc/redirect` doesn't match.
               Only the `https` URI scheme can use wildcard redirect URIs.
               > **Note:** The use of wildcard subdomains is discouraged as an insecure practice, since it may allow malicious actors to have tokens or authorization codes sent to unexpected or attacker-controlled pages. Exercise caution if you decide to include a wildcard redirect URI in your configuration.
-      required:
-      - grant_types
       type: object
     OpenIdConnectApplicationSettingsClientKeys:
       description: "A [JSON Web Key Set](https://tools.ietf.org/html/rfc7517#section-5)\
@@ -124006,11 +124002,6 @@ components:
           description: CSS selector for the **Username** field in the sign-in form
             (for three-field SWA apps with the `template_swa3field` app name definition)
           type: string
-      required:
-      - buttonField
-      - passwordField
-      - url
-      - usernameField
       type: object
     SyncPasswordTask:
       description: A sync password task
@@ -130508,6 +130499,11 @@ components:
       - $ref: "#/components/schemas/ProvisioningConnectionTokenRequest"
       - $ref: "#/components/schemas/ProvisioningConnectionOauthRequest"
     listJwk_200_response_inner:
+      discriminator:
+        mapping:
+          enc: "#/components/schemas/OAuth2ClientJsonEncryptionKeyResponse"
+          sig: "#/components/schemas/OAuth2ClientJsonSigningKeyResponse"
+        propertyName: use
       oneOf:
       - $ref: "#/components/schemas/OAuth2ClientJsonSigningKeyResponse"
       - $ref: "#/components/schemas/OAuth2ClientJsonEncryptionKeyResponse"
@@ -130517,6 +130513,11 @@ components:
       - $ref: "#/components/schemas/OAuth2ClientJsonEncryptionKeyRequest"
       x-okta-ignore-redocly-rules-for-sdk: true
     getJwk_200_response:
+      discriminator:
+        mapping:
+          enc: "#/components/schemas/OAuth2ClientJsonEncryptionKeyResponse"
+          sig: "#/components/schemas/OAuth2ClientJsonSigningKeyResponse"
+        propertyName: use
       oneOf:
       - $ref: "#/components/schemas/OAuth2ClientJsonSigningKeyResponse"
       - $ref: "#/components/schemas/OAuth2ClientJsonEncryptionKeyResponse"

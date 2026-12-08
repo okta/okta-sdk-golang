@@ -185,7 +185,8 @@ func (t *TestFactory) NewValidTestBookmarkApplication() BookmarkApplication {
 	name := "bookmark"
 	url := "https://example.com/bookmark"
 
-	appSettings := NewBookmarkApplicationSettingsApplication(url)
+	appSettings := NewBookmarkApplicationSettingsApplication()
+	appSettings.SetUrl(url)
 	appSettings.SetRequestIntegration(false)
 
 	settings := NewBookmarkApplicationSettings()
@@ -206,7 +207,8 @@ func (t *TestFactory) NewTestBookmarkApplicationUpdate() BookmarkApplication {
 	name := "bookmark"
 	url := "https://example.com/updated-bookmark"
 
-	appSettings := NewBookmarkApplicationSettingsApplication(url)
+	appSettings := NewBookmarkApplicationSettingsApplication()
+	appSettings.SetUrl(url)
 	appSettings.SetRequestIntegration(false)
 
 	settings := NewBookmarkApplicationSettings()
