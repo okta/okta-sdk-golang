@@ -15,6 +15,7 @@ additionalProperties:
   disallowAdditionalPropertiesIfNotPresent: false
 files:
   asset/logo.png: {}
+  application_decode_test.go: {}
   cache_test.go: {}
   cache.go: {}
   client_retry_test.go: {}

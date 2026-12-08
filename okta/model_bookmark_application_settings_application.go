@@ -25,7 +25,6 @@ package okta
 
 import (
 	"encoding/json"
-	"fmt"
 )
 
 // checks if the BookmarkApplicationSettingsApplication type satisfies the MappedNullable interface at compile time
@@ -36,7 +35,7 @@ type BookmarkApplicationSettingsApplication struct {
 	// Would you like Okta to add an integration for this app?
 	RequestIntegration *bool `json:"requestIntegration,omitempty"`
 	// The URL of the launch page for this app
-	Url                  string `json:"url"`
+	Url                  *string `json:"url,omitempty"`
 	AdditionalProperties map[string]interface{}
 }
 
@@ -46,11 +45,10 @@ type _BookmarkApplicationSettingsApplication BookmarkApplicationSettingsApplicat
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewBookmarkApplicationSettingsApplication(url string) *BookmarkApplicationSettingsApplication {
+func NewBookmarkApplicationSettingsApplication() *BookmarkApplicationSettingsApplication {
 	this := BookmarkApplicationSettingsApplication{}
 	var requestIntegration bool = false
 	this.RequestIntegration = &requestIntegration
-	this.Url = url
 	return &this
 }
 
@@ -96,28 +94,36 @@ func (o *BookmarkApplicationSettingsApplication) SetRequestIntegration(v bool) {
 	o.RequestIntegration = &v
 }
 
-// GetUrl returns the Url field value
+// GetUrl returns the Url field value if set, zero value otherwise.
 func (o *BookmarkApplicationSettingsApplication) GetUrl() string {
-	if o == nil {
+	if o == nil || IsNil(o.Url) {
 		var ret string
 		return ret
 	}
-
-	return o.Url
+	return *o.Url
 }
 
-// GetUrlOk returns a tuple with the Url field value
+// GetUrlOk returns a tuple with the Url field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 func (o *BookmarkApplicationSettingsApplication) GetUrlOk() (*string, bool) {
-	if o == nil {
+	if o == nil || IsNil(o.Url) {
 		return nil, false
 	}
-	return &o.Url, true
+	return o.Url, true
 }
 
-// SetUrl sets field value
+// HasUrl returns a boolean if a field has been set.
+func (o *BookmarkApplicationSettingsApplication) HasUrl() bool {
+	if o != nil && !IsNil(o.Url) {
+		return true
+	}
+
+	return false
+}
+
+// SetUrl gets a reference to the given string and assigns it to the Url field.
 func (o *BookmarkApplicationSettingsApplication) SetUrl(v string) {
-	o.Url = v
+	o.Url = &v
 }
 
 func (o BookmarkApplicationSettingsApplication) MarshalJSON() ([]byte, error) {
@@ -133,7 +139,9 @@ func (o BookmarkApplicationSettingsApplication) ToMap() (map[string]interface{},
 	if !IsNil(o.RequestIntegration) {
 		toSerialize["requestIntegration"] = o.RequestIntegration
 	}
-	toSerialize["url"] = o.Url
+	if !IsNil(o.Url) {
+		toSerialize["url"] = o.Url
+	}
 
 	for key, value := range o.AdditionalProperties {
 		toSerialize[key] = value
@@ -143,27 +151,6 @@ func (o BookmarkApplicationSettingsApplication) ToMap() (map[string]interface{},
 }
 
 func (o *BookmarkApplicationSettingsApplication) UnmarshalJSON(data []byte) (err error) {
-	// This validates that all required properties are included in the JSON object
-	// by unmarshalling the object into a generic map with string keys and checking
-	// that every required field exists as a key in the generic map.
-	requiredProperties := []string{
-		"url",
-	}
-
-	allProperties := make(map[string]interface{})
-
-	err = json.Unmarshal(data, &allProperties)
-
-	if err != nil {
-		return err
-	}
-
-	for _, requiredProperty := range requiredProperties {
-		if _, exists := allProperties[requiredProperty]; !exists {
-			return fmt.Errorf("no value given for required property %v", requiredProperty)
-		}
-	}
-
 	varBookmarkApplicationSettingsApplication := _BookmarkApplicationSettingsApplication{}
 
 	err = json.Unmarshal(data, &varBookmarkApplicationSettingsApplication)
