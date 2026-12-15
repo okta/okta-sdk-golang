@@ -10,14 +10,193 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cenkalti/backoff/v5"
 	"github.com/stretchr/testify/require"
 )
+
+const backoff429DateLayout = "Mon, 02 Jan 2006 15:04:05 GMT"
+
+// backoff429Response builds a 429 response with the given Date header and one
+// header line per X-Rate-Limit-Reset value.
+func backoff429Response(date string, resets ...string) *http.Response {
+	resp := &http.Response{StatusCode: http.StatusTooManyRequests, Header: http.Header{}}
+	if date != "" {
+		resp.Header.Set("Date", date)
+	}
+	for _, reset := range resets {
+		resp.Header.Add("X-Rate-Limit-Reset", reset)
+	}
+	return resp
+}
+
+// backoff429Client builds a client for a test server. maxBackoff is the cap
+// doWithRetries applies to the value returned by Get429BackoffTime.
+func backoff429Client(serverURL string, maxRetries int32, maxBackoff int64) *APIClient {
+	cfg := &Configuration{
+		HTTPClient: &http.Client{Timeout: time.Minute},
+		Host:       strings.TrimPrefix(serverURL, "http://"),
+		Scheme:     "http",
+	}
+	cfg.Okta.Client.RateLimit.MaxRetries = maxRetries
+	cfg.Okta.Client.RateLimit.MaxBackoff = maxBackoff
+	cfg.Okta.Client.AuthorizationMode = "SSWS"
+	return NewAPIClient(cfg)
+}
+
+func TestGet429BackoffTimeResetHeaders(t *testing.T) {
+	requestDate := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)
+	dateHeader := requestDate.Format(backoff429DateLayout)
+	requestUnix := requestDate.Unix()
+	unix := func(offset int64) string { return strconv.FormatInt(requestUnix+offset, 10) }
+
+	tests := []struct {
+		name    string
+		date    string
+		resets  []string
+		want    int64
+		wantErr string
+	}{
+		{name: "reset in the future", date: dateHeader, resets: []string{unix(60)}, want: 61},
+		{name: "reset equal to the request date", date: dateHeader, resets: []string{unix(0)}, want: 1},
+		{name: "reset one second in the past", date: dateHeader, resets: []string{unix(-1)}, want: 1},
+		{name: "reset an hour in the past", date: dateHeader, resets: []string{unix(-3600)}, want: 1},
+		{name: "negative reset", date: dateHeader, resets: []string{"-1"}, want: 1},
+		{name: "minimum int64 reset", date: dateHeader, resets: []string{strconv.FormatInt(math.MinInt64, 10)}, want: 1},
+		{name: "earliest of several resets", date: dateHeader, resets: []string{unix(300), unix(30)}, want: 31},
+		{name: "earliest of several resets, earliest first", date: dateHeader, resets: []string{unix(30), unix(300)}, want: 31},
+		{name: "earliest of several resets, three headers", date: dateHeader, resets: []string{unix(300), unix(30), unix(120)}, want: 31},
+		{name: "several resets, earliest in the past", date: dateHeader, resets: []string{unix(300), unix(-10)}, want: 1},
+		{name: "longest representable backoff", date: dateHeader, resets: []string{unix(maxBackoffSeconds - 1)}, want: maxBackoffSeconds},
+		{name: "backoff one second past the range of a duration", date: dateHeader, resets: []string{unix(maxBackoffSeconds)}, wantErr: "X-Rate-Limit-Reset header is out of range"},
+		{name: "maximum int64 reset", date: dateHeader, resets: []string{strconv.FormatInt(math.MaxInt64, 10)}, wantErr: "X-Rate-Limit-Reset header is out of range"},
+		{name: "maximum int64 reset with a date before 1970", date: "Wed, 31 Dec 1969 00:00:00 GMT", resets: []string{strconv.FormatInt(math.MaxInt64, 10)}, wantErr: "X-Rate-Limit-Reset header is out of range"},
+		{name: "reset beyond int64", date: dateHeader, resets: []string{"9223372036854775808"}, wantErr: "X-Rate-Limit-Reset header is missing or invalid"},
+		{name: "missing reset header", date: dateHeader, wantErr: "X-Rate-Limit-Reset header is missing or invalid"},
+		{name: "invalid reset header", date: dateHeader, resets: []string{"soon"}, wantErr: "X-Rate-Limit-Reset header is missing or invalid"},
+		{name: "one invalid reset header among valid ones", date: dateHeader, resets: []string{unix(30), "soon"}, wantErr: "X-Rate-Limit-Reset header is missing or invalid"},
+		{name: "missing date header", resets: []string{unix(30)}, wantErr: "date header is missing or invalid"},
+		{name: "invalid date header", date: "not a date", resets: []string{unix(30)}, wantErr: "date header is missing or invalid"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Get429BackoffTime(backoff429Response(tt.date, tt.resets...))
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				require.Equal(t, tt.want, got)
+				return
+			}
+			require.Zero(t, got)
+			require.ErrorContains(t, err, tt.wantErr)
+			var permanent *backoff.PermanentError
+			require.ErrorAs(t, err, &permanent)
+		})
+	}
+}
+
+func TestDoWithRetriesWaitsWhenResetTimeHasPassed(t *testing.T) {
+	var attemptCount atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attemptCount.Add(1) == 1 {
+			now := time.Now().UTC()
+			w.Header().Set("Date", now.Format(backoff429DateLayout))
+			w.Header().Set("X-Rate-Limit-Reset", strconv.FormatInt(now.Add(-time.Hour).Unix(), 10))
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	// The cap is deliberately generous: the one second wait has to come from
+	// the floor in Get429BackoffTime, not from the cap.
+	client := backoff429Client(server.URL, 3, 30)
+
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/test", nil)
+	require.NoError(t, err)
+
+	start := time.Now()
+	resp, err := client.doWithRetries(context.Background(), req)
+	elapsed := time.Since(start)
+
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, int32(2), attemptCount.Load())
+	require.GreaterOrEqual(t, elapsed, time.Second)
+}
+
+func TestDoWithRetriesUsesEarliestResetHeader(t *testing.T) {
+	var attemptCount atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attemptCount.Add(1) == 1 {
+			now := time.Now().UTC()
+			w.Header().Set("Date", now.Format(backoff429DateLayout))
+			// The first header resets in 20 seconds, a later one in 1 second.
+			w.Header().Add("X-Rate-Limit-Reset", strconv.FormatInt(now.Add(20*time.Second).Unix(), 10))
+			w.Header().Add("X-Rate-Limit-Reset", strconv.FormatInt(now.Add(time.Second).Unix(), 10))
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := backoff429Client(server.URL, 3, 30)
+
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/test", nil)
+	require.NoError(t, err)
+
+	start := time.Now()
+	resp, err := client.doWithRetries(context.Background(), req)
+	elapsed := time.Since(start)
+
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Equal(t, int32(2), attemptCount.Load())
+	// The later header gives 1 - 0 + 1 = 2 seconds. Reading only the first
+	// header would give 21 seconds.
+	require.GreaterOrEqual(t, elapsed, 2*time.Second)
+	require.Less(t, elapsed, 15*time.Second)
+}
+
+func TestDoWithRetriesRejectsUnrepresentableReset(t *testing.T) {
+	var attemptCount atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attemptCount.Add(1)
+		w.Header().Set("Date", time.Now().UTC().Format(backoff429DateLayout))
+		w.Header().Set("X-Rate-Limit-Reset", strconv.FormatInt(math.MaxInt64, 10))
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+
+	client := backoff429Client(server.URL, 3, 1)
+
+	// The deadline only stops a regression from hanging the suite. A retry
+	// loop that waits instead of rejecting runs into it, and then fails the
+	// assertions below, rather than passing on the context error.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/test", nil)
+	require.NoError(t, err)
+
+	resp, err := client.doWithRetries(ctx, req)
+
+	require.Nil(t, resp)
+	require.ErrorContains(t, err, "X-Rate-Limit-Reset header is out of range")
+	require.NotErrorIs(t, err, context.DeadlineExceeded)
+	require.NotErrorIs(t, err, context.Canceled)
+	require.Equal(t, int32(1), attemptCount.Load())
+}
 
 func generatePrivateKeyPem() ([]byte, error) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
