@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httputil"
@@ -1421,18 +1422,54 @@ func tryDrainBody(body io.ReadCloser) error {
 	return err
 }
 
+// maxBackoffSeconds is the largest number of seconds that can be converted to
+// a time.Duration without overflowing: time.Second * maxBackoffSeconds is the
+// longest representable duration.
+const maxBackoffSeconds int64 = int64(math.MaxInt64 / time.Second)
+
+// Get429BackoffTime returns the number of seconds to wait before retrying a
+// request that was rejected with 429 Too Many Requests. When the response
+// carries more than one X-Rate-Limit-Reset header, the earliest reset is
+// used. The result is always at least one second.
 func Get429BackoffTime(resp *http.Response) (int64, error) {
 	requestDate, err := time.Parse("Mon, 02 Jan 2006 15:04:05 GMT", resp.Header.Get("Date"))
 	if err != nil {
 		// this is error is considered to be permanent and should not be retried
 		return 0, backoff.Permanent(fmt.Errorf("date header is missing or invalid: %w", err))
 	}
-	rateLimitReset, err := strconv.Atoi(resp.Header.Get("X-Rate-Limit-Reset"))
-	if err != nil {
+	resetHeaders := resp.Header.Values("X-Rate-Limit-Reset")
+	if len(resetHeaders) == 0 {
 		// this is error is considered to be permanent and should not be retried
-		return 0, backoff.Permanent(fmt.Errorf("X-Rate-Limit-Reset header is missing or invalid: %w", err))
+		return 0, backoff.Permanent(errors.New("X-Rate-Limit-Reset header is missing or invalid"))
 	}
-	return int64(rateLimitReset) - requestDate.Unix() + 1, nil
+	rateLimitReset := int64(math.MaxInt64)
+	for _, resetHeader := range resetHeaders {
+		reset, err := strconv.ParseInt(resetHeader, 10, 64)
+		if err != nil {
+			// this is error is considered to be permanent and should not be retried
+			return 0, backoff.Permanent(fmt.Errorf("X-Rate-Limit-Reset header is missing or invalid: %w", err))
+		}
+		if reset < rateLimitReset {
+			rateLimitReset = reset
+		}
+	}
+	// Compare before subtracting, so that a reset timestamp near either end of
+	// the int64 range cannot wrap around. The upper bound is safe to compute:
+	// the Date header is limited to a four digit year.
+	requestUnix := requestDate.Unix()
+	switch {
+	case rateLimitReset > requestUnix+maxBackoffSeconds-1:
+		// Waiting that long cannot be expressed as a time.Duration, and
+		// multiplying it by time.Second would wrap around to an arbitrary
+		// delay. This is error is considered to be permanent and should not be retried
+		return 0, backoff.Permanent(fmt.Errorf("X-Rate-Limit-Reset header is out of range: %d", rateLimitReset))
+	case rateLimitReset <= requestUnix:
+		// The reset time has already passed, for example because of clock skew
+		// or bucket boundary timing. Retry no sooner than one second from now.
+		return 1, nil
+	default:
+		return rateLimitReset - requestUnix + 1, nil
+	}
 }
 
 type ClientAssertionClaims struct {
