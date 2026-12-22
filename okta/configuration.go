@@ -39,7 +39,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/kelseyhightower/envconfig"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // contextKeys are used to identify the type of value in the context.
