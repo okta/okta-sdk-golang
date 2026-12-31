@@ -351,3 +351,48 @@ func TestAPIClient_doWithRetries(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 	})
 }
+
+func TestGet429BackoffTime(t *testing.T) {
+	newResponse := func(date time.Time, resets ...string) *http.Response {
+		header := http.Header{}
+		header.Set("Date", date.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT"))
+		for _, reset := range resets {
+			header.Add("X-Rate-Limit-Reset", reset)
+		}
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Header: header}
+	}
+
+	t.Run("uses reset time minus request date", func(t *testing.T) {
+		backoffSecs, err := Get429BackoffTime(newResponse(time.Unix(1549175690, 0), "1549175723"))
+		require.NoError(t, err)
+		require.Equal(t, int64(34), backoffSecs)
+	})
+
+	t.Run("uses earliest reset when multiple X-Rate-Limit-Reset headers are present", func(t *testing.T) {
+		backoffSecs, err := Get429BackoffTime(newResponse(time.Unix(1549175690, 0), "1549175723", "1549175695"))
+		require.NoError(t, err)
+		require.Equal(t, int64(6), backoffSecs)
+	})
+
+	t.Run("floors backoff at 1 second when X-Rate-Limit-Reset is in the past", func(t *testing.T) {
+		backoffSecs, err := Get429BackoffTime(newResponse(time.Unix(1549175700, 0), "1549175690"))
+		require.NoError(t, err)
+		require.Equal(t, int64(1), backoffSecs)
+	})
+
+	t.Run("ignores invalid X-Rate-Limit-Reset values when a valid one is present", func(t *testing.T) {
+		backoffSecs, err := Get429BackoffTime(newResponse(time.Unix(1549175690, 0), "invalid", "1549175695"))
+		require.NoError(t, err)
+		require.Equal(t, int64(6), backoffSecs)
+	})
+
+	t.Run("returns an error when X-Rate-Limit-Reset is missing", func(t *testing.T) {
+		_, err := Get429BackoffTime(newResponse(time.Unix(1549175690, 0)))
+		require.Error(t, err)
+	})
+
+	t.Run("returns an error when X-Rate-Limit-Reset is invalid", func(t *testing.T) {
+		_, err := Get429BackoffTime(newResponse(time.Unix(1549175690, 0), "invalid"))
+		require.Error(t, err)
+	})
+}

@@ -1742,12 +1742,31 @@ func Get429BackoffTime(resp *http.Response) (int64, error) {
 		// this is error is considered to be permanent and should not be retried
 		return 0, backoff.Permanent(fmt.Errorf("date header is missing or invalid: %w", err))
 	}
-	rateLimitReset, err := strconv.Atoi(resp.Header.Get("X-Rate-Limit-Reset"))
-	if err != nil {
-		// this is error is considered to be permanent and should not be retried
-		return 0, backoff.Permanent(fmt.Errorf("X-Rate-Limit-Reset header is missing or invalid: %w", err))
+	// Okta can send several X-Rate-Limit-Reset headers (one per rate limit
+	// bucket); wait only until the earliest of them resets.
+	var rateLimitReset int64
+	found := false
+	for _, value := range resp.Header.Values("X-Rate-Limit-Reset") {
+		reset, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			continue
+		}
+		if !found || reset < rateLimitReset {
+			rateLimitReset = reset
+			found = true
+		}
 	}
-	return int64(rateLimitReset) - requestDate.Unix() + 1, nil
+	if !found {
+		// this is error is considered to be permanent and should not be retried
+		return 0, backoff.Permanent(errors.New("X-Rate-Limit-Reset header is missing or invalid"))
+	}
+	backoffSeconds := rateLimitReset - requestDate.Unix() + 1
+	if backoffSeconds < 1 {
+		// the reset time can be at or before the Date header (clock skew or
+		// bucket boundary timing); always wait at least one second
+		backoffSeconds = 1
+	}
+	return backoffSeconds, nil
 }
 
 type ClientAssertionClaims struct {
