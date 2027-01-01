@@ -1453,6 +1453,12 @@ func (c *APIClient) do(ctx context.Context, req *http.Request) (*http.Response, 
 		if err != nil {
 			return nil, err
 		}
+		if resp != nil && resp.Request != nil && ctx != nil {
+			// Restore the caller's context so subsequent calls like APIResponse.Next
+			// are not bound to http.Client's per-request timeout context (which is
+			// canceled when resp.Body is closed).
+			resp.Request = resp.Request.WithContext(ctx)
+		}
 		if resp.StatusCode >= 200 && resp.StatusCode <= 299 && req.Method == http.MethodGet {
 			if c.cfg.Okta.Client.RateLimit.Enable {
 				c.rateLimitLock.Lock()
@@ -1466,7 +1472,13 @@ func (c *APIClient) do(ctx context.Context, req *http.Request) (*http.Response, 
 		}
 		return resp, err
 	}
-	return c.cache.Get(cacheKey), nil
+	cached := c.cache.Get(cacheKey)
+	if cached != nil && cached.Request != nil && ctx != nil {
+		copied := *cached
+		copied.Request = cached.Request.WithContext(ctx)
+		return &copied, nil
+	}
+	return cached, nil
 }
 
 func (c *APIClient) doWithRetries(ctx context.Context, req *http.Request) (*http.Response, error) {
