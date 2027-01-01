@@ -132,11 +132,15 @@ func (res *APIResponse) Next(v interface{}) (*APIResponse, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := res.cli.prepareRequest(res.cli.cfg.Context, URL.Path, http.MethodGet, nil, map[string]string{"Accept": "application/json"}, URL.Query(), nil, nil)
+	ctx := res.cli.cfg.Context
+	if res.Response != nil && res.Response.Request != nil {
+		ctx = res.Response.Request.Context()
+	}
+	req, err := res.cli.prepareRequest(ctx, URL.Path, http.MethodGet, nil, map[string]string{"Accept": "application/json"}, URL.Query(), nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := res.cli.do(res.cli.cfg.Context, req)
+	resp, err := res.cli.do(ctx, req)
 	if err != nil {
 		return nil, err
 	}
